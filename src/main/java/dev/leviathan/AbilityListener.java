@@ -55,6 +55,12 @@ public final class AbilityListener implements Listener {
     private static final float BODY_SCALE = 1.9f;
     private static final float TRAIL_SCALE = 3.4f;
     private static final double TRAIL_OFFSET = 2.6;
+    /** Orbiting water swooshes around the flying trident. */
+    private static final int SWOOSH_ARMS = 3;
+    private static final float SWOOSH_HEIGHT = 2.1f;   // blocks (plane height; the crescent orbits ~0.5 blocks out)
+    private static final float SWOOSH_LENGTH = 4.2f;   // blocks along the flight axis (texture is 2:1)
+    private static final double SWOOSH_OFFSET = 0.9;   // centre sits this far behind the trident
+    private static final float SWOOSH_SPIN = (float) Math.toRadians(65.0); // radians per tick
 
     private final LeviathanPlugin plugin;
     /** Marks a thrown trident entity as a Leviathan throw. */
@@ -192,7 +198,8 @@ public final class AbilityListener implements Listener {
 
         float diameter = (float) (s.impactRadius * 2.0);
         plugin.fx().ripple(at.clone().add(0, 0.03, 0), diameter, 10);
-        plugin.fx().burst(at.clone().add(0, 0.8, 0), (float) Math.max(2.0, s.impactRadius), 6);
+        // Triple-claw water slash, rooted on the ground at the impact point.
+        plugin.fx().slash(at.clone().add(0, 0.02, 0), (float) Math.max(3.5, s.impactRadius * 1.9));
 
         world.playSound(at, Sound.ITEM_TRIDENT_HIT_GROUND, SoundCategory.PLAYERS, 1.6f, 0.8f);
         world.playSound(at, Sound.ENTITY_GENERIC_SPLASH, SoundCategory.PLAYERS, 1.4f, 0.9f);
@@ -239,8 +246,10 @@ public final class AbilityListener implements Listener {
         private final Trident trident;
         private final ItemDisplay body;
         private final ItemDisplay trail;
+        private final ItemDisplay[] swoosh = new ItemDisplay[SWOOSH_ARMS];
         private final boolean reverse;
         private Vector dir;
+        private float spin = 0f;
         private boolean done = false;
 
         FlightTask(Trident trident, Settings s) {
@@ -255,7 +264,30 @@ public final class AbilityListener implements Listener {
                     "streak", Display.Billboard.FIXED, TRAIL_SCALE, TRAIL_SCALE, TRAIL_SCALE, new Quaternionf());
             body.setTeleportDuration(1);
             trail.setTeleportDuration(1);
+            for (int i = 0; i < SWOOSH_ARMS; i++) {
+                swoosh[i] = plugin.fx().spawn(orient(swooshAnchor(loc), dir), "swoosh", Display.Billboard.FIXED,
+                        1f, SWOOSH_HEIGHT, SWOOSH_LENGTH, armRotation(i));
+                swoosh[i].setTeleportDuration(1);
+            }
             runTaskTimer(plugin, 1L, 1L);
+        }
+
+        /** Centre of the swooshes for a trident at {@code base}: a little behind it, along the flight axis. */
+        private Location swooshAnchor(Location base) {
+            return base.clone().subtract(dir.clone().multiply(SWOOSH_OFFSET));
+        }
+
+        /** Rotation about the flight axis (model Z): evenly spaced arms, all advanced by the current spin. */
+        private Quaternionf armRotation(int arm) {
+            return new Quaternionf().rotateZ(spin + arm * (float) (2.0 * Math.PI / SWOOSH_ARMS));
+        }
+
+        private void spinSwooshes(Location trident) {
+            spin += SWOOSH_SPIN;
+            for (int i = 0; i < SWOOSH_ARMS; i++) {
+                swoosh[i].teleport(orient(swooshAnchor(trident), dir));
+                plugin.fx().transform(swoosh[i], armRotation(i), 1f, SWOOSH_HEIGHT, SWOOSH_LENGTH, 1);
+            }
         }
 
         private Location orient(Location base, Vector direction) {
@@ -277,6 +309,7 @@ public final class AbilityListener implements Listener {
             Location next = trident.getLocation().add(v);
             body.teleport(orient(next, dir));
             trail.teleport(orient(next.clone().subtract(dir.clone().multiply(TRAIL_OFFSET)), dir));
+            spinSwooshes(next);
             // Small bubble trail.
             trident.getWorld().spawnParticle(Particle.BUBBLE, trident.getLocation(), 2, 0.1, 0.1, 0.1, 0.0);
         }
@@ -287,6 +320,10 @@ public final class AbilityListener implements Listener {
             cancel();
             body.teleport(orient(impact, dir));
             trail.teleport(orient(impact.clone().subtract(dir.clone().multiply(TRAIL_OFFSET)), dir));
+            for (ItemDisplay sw : swoosh) {
+                sw.teleport(orient(swooshAnchor(impact), dir));
+                plugin.fx().removeLater(sw, 2L);
+            }
             plugin.fx().removeLater(body, 2L);
             plugin.fx().removeLater(trail, 3L);
         }
@@ -298,6 +335,7 @@ public final class AbilityListener implements Listener {
             if (!isCancelled()) cancel();
             plugin.fx().remove(body);
             plugin.fx().remove(trail);
+            for (ItemDisplay sw : swoosh) plugin.fx().remove(sw);
         }
     }
 

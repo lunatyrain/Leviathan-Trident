@@ -317,6 +317,13 @@ def bubble():
 
 bubble()
 
+# Revamped abilities: the triple-claw landing slash (impact_00..19) and the orbiting swoosh.
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_slash
+
+gen_slash.run(TEX)
+
 
 # ───────────────────────────── models / item definitions ─────────────────────────────
 def write(path, data):
@@ -383,6 +390,32 @@ def axis_model(texture):
     return {"textures": {"0": tex_ref(texture), "particle": tex_ref(texture)}, "elements": elems}
 
 
+def swoosh_model(texture):
+    """Double-sided plane that contains the model's Z axis (the flight axis). The plugin spins it
+    around Z, so the crescent drawn above the centre line orbits the trident."""
+    return {
+        "textures": {"0": tex_ref(texture), "particle": tex_ref(texture)},
+        "elements": [{
+            "from": [8, 0, 0], "to": [8, 16, 16], "shade": False,
+            "faces": {"east": {"uv": [0, 0, 16, 16], "texture": "#0"},
+                      "west": {"uv": [16, 0, 0, 16], "texture": "#0"}},
+        }],
+    }
+
+
+def impact_model(texture):
+    """Upright quad whose bottom edge sits on the impact point (the claws' base is 90% of the way
+    down the texture). Rendered with a vertical billboard so it always faces the viewer."""
+    return {
+        "textures": {"0": tex_ref(texture), "particle": tex_ref(texture)},
+        "elements": [{
+            "from": [0, 6.4, 8], "to": [16, 22.4, 8], "shade": False,
+            "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#0"},
+                      "south": {"uv": [0, 0, 16, 16], "texture": "#0"}},
+        }],
+    }
+
+
 def item_def(model):
     return {"model": {"type": "minecraft:model", "model": f"{NS}:item/{model}"}}
 
@@ -407,6 +440,9 @@ write(os.path.join(MODELS, "ripple.json"), flat_quad_model("ripple"))
 write(os.path.join(MODELS, "column.json"), cross_model("column"))
 write(os.path.join(MODELS, "splash.json"), billboard_quad_model("splash"))
 write(os.path.join(MODELS, "bubble.json"), billboard_quad_model("bubble"))
+write(os.path.join(MODELS, "swoosh.json"), swoosh_model("swoosh"))
+for _i in range(gen_slash.FRAMES):
+    write(os.path.join(MODELS, f"impact_{_i:02d}.json"), impact_model(f"impact_{_i:02d}"))
 
 # The Leviathan: small icon in GUI / on the ground / in frames, the big long sprite in hands.
 write(os.path.join(ITEMS, "leviathan.json"), {
@@ -418,7 +454,8 @@ write(os.path.join(ITEMS, "leviathan.json"), {
         "fallback": {"type": "minecraft:model", "model": f"{NS}:item/leviathan_held"},
     }
 })
-for m in ("thrown", "streak", "vortex", "vortex2", "ripple", "column", "splash", "bubble"):
+for m in ["thrown", "streak", "vortex", "vortex2", "ripple", "column", "splash", "bubble", "swoosh"] + \
+        [f"impact_{_i:02d}" for _i in range(gen_slash.FRAMES)]:
     write(os.path.join(ITEMS, m + ".json"), item_def(m))
 
 write(os.path.join(PACK, "pack.mcmeta"), {

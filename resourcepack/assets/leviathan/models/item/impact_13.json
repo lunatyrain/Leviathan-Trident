@@ -1,0 +1,41 @@
+{
+  "textures": {
+    "0": "leviathan:item/impact_13",
+    "particle": "leviathan:item/impact_13"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        6.4,
+        8
+      ],
+      "to": [
+        16,
+        22.4,
+        8
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#0"
+        }
+      }
+    }
+  ]
+}

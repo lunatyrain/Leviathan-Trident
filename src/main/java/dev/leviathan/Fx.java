@@ -9,12 +9,15 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -24,18 +27,40 @@ import java.util.Set;
 public final class Fx {
 
     private final LeviathanPlugin plugin;
+    /** Frames in the landing slash animation (impact_00 .. impact_19 in the resource pack). */
+    public static final int SLASH_FRAMES = 20;
+    /** Ticks each slash frame stays on screen (20 frames x 2 ticks = 2 seconds). */
+    public static final int SLASH_TICKS_PER_FRAME = 2;
+
     private final Set<ItemDisplay> live = new HashSet<>();
+    private final Map<String, ItemStack> stacks = new HashMap<>();
 
     public Fx(LeviathanPlugin plugin) {
         this.plugin = plugin;
     }
 
+    /** A paper item that renders the given model of the server's resource pack (cached per model). */
+    private ItemStack stackFor(String model) {
+        ItemStack cached = stacks.get(model);
+        if (cached == null) {
+            cached = new ItemStack(Material.PAPER);
+            ItemMeta meta = cached.getItemMeta();
+            meta.setItemModel(NamespacedKey.fromString("leviathan:" + model));
+            cached.setItemMeta(meta);
+            stacks.put(model, cached);
+        }
+        return cached.clone();
+    }
+
+    /** Swaps the model a display renders (used to play frame animations). */
+    public void setModel(ItemDisplay d, String model) {
+        if (d == null || !d.isValid()) return;
+        d.setItemStack(stackFor(model));
+    }
+
     public ItemDisplay spawn(Location loc, String model, Display.Billboard billboard,
                              float sx, float sy, float sz, Quaternionf rotation) {
-        ItemStack stack = new ItemStack(Material.PAPER);
-        ItemMeta meta = stack.getItemMeta();
-        meta.setItemModel(NamespacedKey.fromString("leviathan:" + model));
-        stack.setItemMeta(meta);
+        ItemStack stack = stackFor(model);
 
         World world = loc.getWorld();
         ItemDisplay d = world.spawn(loc, ItemDisplay.class, e -> {
@@ -93,6 +118,29 @@ public final class Fx {
         ItemDisplay d = spawn(at, "splash", Display.Billboard.CENTER, 0.4f, 0.4f, 0.4f, new Quaternionf());
         transform(d, new Quaternionf(), size, size, size, ticks);
         removeLater(d, ticks + 3L);
+    }
+
+    /**
+     * The Tidal Impact landing animation: a triple-claw water slash. The claws' base sits on {@code at};
+     * {@code width} is the size in blocks of the whole (square) effect. It always faces the viewer
+     * (vertical billboard) and plays {@link #SLASH_FRAMES} pre-rendered frames from frame 0.
+     */
+    public void slash(Location at, float width) {
+        ItemDisplay d = spawn(at, "impact_00", Display.Billboard.VERTICAL, width, width, width, new Quaternionf());
+        new BukkitRunnable() {
+            int frame = 0;
+
+            @Override
+            public void run() {
+                frame++;
+                if (frame >= SLASH_FRAMES || !d.isValid()) {
+                    cancel();
+                    remove(d);
+                    return;
+                }
+                setModel(d, String.format("impact_%02d", frame));
+            }
+        }.runTaskTimer(plugin, SLASH_TICKS_PER_FRAME, SLASH_TICKS_PER_FRAME);
     }
 
     public static float easeInOut(float t) {
