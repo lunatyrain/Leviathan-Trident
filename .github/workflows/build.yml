@@ -22,13 +22,13 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Build jar (the resource pack is embedded in it)
+      - name: Build jar (contains no resource pack)
         run: mvn -B -ntp package
 
-      # Optional standalone copy of the pack for resource-pack.mode: URL / server.properties
+      # The resource pack is separate from the plugin; install it on the server yourself
       - name: Zip resource pack
         run: |
-          cd src/main/resources/pack
+          cd resourcepack
           zip -r -X "$GITHUB_WORKSPACE/LeviathanTrident-ResourcePack.zip" .
 
       - name: Upload artifacts
