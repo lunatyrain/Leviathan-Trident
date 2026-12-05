@@ -1,0 +1,81 @@
+# ───────────────────────── LeviathanTrident ─────────────────────────
+# All text uses MiniMessage. Run /leviathan reload after editing.
+
+item:
+  name: "<gradient:#00FFFF:#0055FF><bold>Leviathan</bold></gradient>"
+  # Item model id from your server's resource pack (leviathan:leviathan). Without the pack it is a normal trident.
+  model: "leviathan:leviathan"
+  hide-attributes: true
+  # TOTAL damage / speed shown in-game (Netherite Sword parity).
+  # The plugin subtracts the player's base values (1.0 damage, 4.0 speed) automatically.
+  attack-damage: 8.0
+  attack-speed: 1.6
+  # Placeholders: {damage} {speed} {whirlpool_cooldown} {whirlpool_duration} {whirlpool_radius}
+  #               {surge_cooldown} {impact_damage} {impact_radius}
+  lore:
+    - ""
+    - "<gray>A legendary trident torn from the abyss."
+    - "<dark_gray>Never leaves your hand when thrown."
+    - ""
+    - "<dark_aqua><bold>Stats</bold>"
+    - " <gray>Attack Damage: <aqua>{damage}"
+    - " <gray>Attack Speed: <aqua>{speed}"
+    - ""
+    - "<aqua><bold>Tidal Impact</bold> <dark_gray>(Every throw)"
+    - " <gray>A shockwave of water slams outward,"
+    - " <gray>hurting, soaking and shoving enemies."
+    - " <dark_gray>Damage <white>{impact_damage} <dark_gray>• Radius <white>{impact_radius}m"
+    - ""
+    - "<aqua><bold>Whirlpool</bold> <dark_gray>(Throw, on cooldown)"
+    - " <gray>The impact becomes a vortex that drags"
+    - " <gray>enemies in, slows and wounds them."
+    - " <dark_gray>Radius <white>{whirlpool_radius}m <dark_gray>• Duration <white>{whirlpool_duration}s"
+    - " <dark_gray>Cooldown: <white>{whirlpool_cooldown}s"
+    - ""
+    - "<aqua><bold>Abyssal Surge</bold> <dark_gray>(Shift + Right-Click)"
+    - " <gray>Launch yourself forward on a tide,"
+    - " <gray>anywhere. Landing is cushioned."
+    - " <dark_gray>Cooldown: <white>{surge_cooldown}s"
+    - ""
+
+throw:
+  # true = acts like Infinity: the trident is never consumed and never needs picking up.
+  infinite: true
+  # Show the Leviathan model + water streak in flight instead of the vanilla trident (needs infinite: true).
+  custom-visual: true
+  # If the flying model points backwards on your client, flip this to true.
+  reverse-model: false
+  max-flight-seconds: 8.0
+
+impact:
+  radius: 3.0
+  damage: 4.0            # 4.0 = 2 hearts
+  knockback: 0.9
+  slow-seconds: 3.0
+  affect-passive-mobs: false
+
+whirlpool:
+  cooldown: 15.0          # seconds
+  duration: 5.0           # seconds
+  radius: 4.5             # blocks
+  pull-strength: 0.12     # inward force per update (every 2 ticks)
+  spin-strength: 0.18     # tangential force per update
+  max-speed: 0.8          # blocks/tick cap on pulled entities
+  damage: 2.0             # applied once per second (2.0 = 1 heart)
+  slowness-amplifier: 1   # 1 = Slowness II
+  affect-passive-mobs: false
+
+surge:
+  # SNEAK_RIGHT_CLICK | SWAP_HAND (F key) | BOTH
+  trigger: SNEAK_RIGHT_CLICK
+  cooldown: 8.0              # seconds
+  velocity-multiplier: 2.6   # dash strength (Riptide III is roughly 2.5-3.0)
+  ground-boost: 0.35         # minimum upward velocity when dashing from the ground
+  fall-immunity-seconds: 4.0
+  trail-seconds: 1.5
+
+hud:
+  # Placeholders: <whirlpool> <surge>
+  format: "<aqua><bold>Whirlpool</bold> <whirlpool> <dark_gray>•</dark_gray> <aqua><bold>Abyssal Surge</bold> <surge>"
+  ready: "<green>READY</green>"
+  cooldown: "<red>{time}s</red>"
