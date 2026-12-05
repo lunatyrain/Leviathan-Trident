@@ -1,10 +1,10 @@
 package dev.leviathan;
 
 import dev.leviathan.CooldownManager.Ability;
-import dev.leviathan.Settings.ReturnMode;
 import dev.leviathan.Settings.Trigger;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -14,7 +14,11 @@ import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Trident;
 import org.bukkit.event.EventHandler;
@@ -31,9 +35,14 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -43,59 +52,121 @@ import java.util.UUID;
 public final class AbilityListener implements Listener {
 
     private static final Particle.DustOptions TRAIL_DUST = new Particle.DustOptions(Color.fromRGB(0, 230, 255), 1.4f);
+    private static final float BODY_SCALE = 1.9f;
+    private static final float TRAIL_SCALE = 3.4f;
+    private static final double TRAIL_OFFSET = 2.6;
 
     private final LeviathanPlugin plugin;
-    /** Marks a thrown trident entity as "whirlpool armed". */
+    /** Marks a thrown trident entity as a Leviathan throw. */
+    private final NamespacedKey thrownKey;
+    /** Marks a thrown trident entity whose impact becomes a Whirlpool. */
     private final NamespacedKey armedKey;
     private final Map<UUID, Long> fallImmunity = new HashMap<>();
     private final Set<TrailTask> trailTasks = new HashSet<>();
+    private final Map<UUID, FlightTask> flights = new HashMap<>();
 
     public AbilityListener(LeviathanPlugin plugin) {
         this.plugin = plugin;
+        this.thrownKey = new NamespacedKey(plugin, "leviathan_thrown");
         this.armedKey = new NamespacedKey(plugin, "whirlpool_armed");
     }
 
-    // ───────────────────────── Whirlpool (throw) ─────────────────────────
+    // ───────────────────────── Throw ─────────────────────────
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onLaunch(ProjectileLaunchEvent event) {
         if (!(event.getEntity() instanceof Trident trident)) return;
         if (!(trident.getShooter() instanceof Player player)) return;
-        if (!plugin.items().isLeviathan(trident.getItemStack())) return;
+        ItemStack original = trident.getItemStack();
+        if (!plugin.items().isLeviathan(original)) return;
         if (!player.hasPermission("leviathan.use")) return;
 
+        Settings s = plugin.settings();
         CooldownManager cd = plugin.cooldowns();
         UUID id = player.getUniqueId();
-        if (!cd.isReady(id, Ability.WHIRLPOOL)) return; // thrown as a normal (still Leviathan-damage) trident
+        PersistentDataContainer pdc = trident.getPersistentDataContainer();
+        pdc.set(thrownKey, PersistentDataType.BYTE, (byte) 1);
 
-        cd.start(id, Ability.WHIRLPOOL, plugin.settings().whirlpoolCooldownMs());
-        trident.getPersistentDataContainer().set(armedKey, PersistentDataType.BYTE, (byte) 1);
+        if (cd.isReady(id, Ability.WHIRLPOOL)) {
+            cd.start(id, Ability.WHIRLPOOL, s.whirlpoolCooldownMs());
+            pdc.set(armedKey, PersistentDataType.BYTE, (byte) 1);
+        }
+        if (!s.infiniteThrow) return;
+
+        // Infinity behaviour: nothing to pick up, and the item goes straight back into the throwing hand.
+        trident.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+        boolean visual = s.customThrownVisual;
+        if (visual) trident.setVisibleByDefault(false); // pack users see the model; others get revealed below
+
+        EquipmentSlot hand = player.getHandRaised() == EquipmentSlot.OFF_HAND ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
+        boolean creative = player.getGameMode() == GameMode.CREATIVE;
+
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!creative && player.isOnline() && !player.isDead()) {
+                ItemStack now = player.getInventory().getItem(hand);
+                if (now == null || now.getType().isAir()) {
+                    player.getInventory().setItem(hand, original); // vanilla consumed it: put it back
+                    player.updateInventory();
+                }
+            }
+            if (!trident.isValid()) return;
+            if (visual) {
+                for (Player p : trident.getWorld().getPlayers()) {
+                    if (!plugin.packs().hasPack(p)) p.showEntity(plugin, trident);
+                }
+                if (trident.getPersistentDataContainer().has(thrownKey, PersistentDataType.BYTE)) {
+                    flights.put(trident.getUniqueId(), new FlightTask(trident, s));
+                }
+            }
+            if (trident.getPersistentDataContainer().has(thrownKey, PersistentDataType.BYTE)) {
+                scheduleDespawn(trident, s);
+            }
+        });
+    }
+
+    /** Safety net for throws that never hit anything (flew into the void / unloaded chunks). */
+    private void scheduleDespawn(Trident trident, Settings s) {
+        long ticks = (long) (s.maxFlightSeconds * 20.0);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (trident.isValid() && trident.getPersistentDataContainer().has(thrownKey, PersistentDataType.BYTE)) {
+                FlightTask ft = flights.remove(trident.getUniqueId());
+                if (ft != null) ft.stop();
+                trident.remove();
+            }
+        }, ticks);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onHit(ProjectileHitEvent event) {
         if (!(event.getEntity() instanceof Trident trident)) return;
         PersistentDataContainer pdc = trident.getPersistentDataContainer();
-        if (!pdc.has(armedKey, PersistentDataType.BYTE)) return;
-        pdc.remove(armedKey); // one whirlpool per throw, even if the hit event fires again
+        if (!pdc.has(thrownKey, PersistentDataType.BYTE)) return;
+        boolean armed = pdc.has(armedKey, PersistentDataType.BYTE);
+        pdc.remove(thrownKey);
+        pdc.remove(armedKey);
 
-        Location impact = impactLocation(event, trident);
-        UUID ownerId = trident.getShooter() instanceof Player p ? p.getUniqueId() : null;
-        ItemStack stack = trident.getItemStack();
         Settings s = plugin.settings();
+        UUID ownerId = trident.getShooter() instanceof Player p ? p.getUniqueId() : null;
+        Location raw = impactLocation(event, trident);
+        Location ground = groundPoint(raw);
 
-        if (s.returnMode == ReturnMode.IMPACT) {
-            plugin.whirlpools().start(impact, ownerId, null);
-            // Next tick: removing during the hit event could interfere with damage processing.
-            Bukkit.getScheduler().runTask(plugin, () -> returnTrident(trident, stack, ownerId, impact));
-        } else {
-            plugin.whirlpools().start(impact, ownerId, () -> returnTrident(trident, stack, ownerId, impact));
+        FlightTask flight = flights.remove(trident.getUniqueId());
+        if (flight != null) flight.finishAt(raw);
+
+        tidalImpact(ground, ownerId, event.getHitEntity());
+        if (armed) plugin.whirlpools().start(ground, ownerId);
+
+        if (s.infiniteThrow) {
+            // Next tick: the hit (damage, channeling, ...) is still being processed this tick.
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (trident.isValid()) trident.remove();
+            });
         }
     }
 
     private Location impactLocation(ProjectileHitEvent event, Trident trident) {
         Entity hitEntity = event.getHitEntity();
-        if (hitEntity != null) return hitEntity.getLocation();
+        if (hitEntity != null) return hitEntity.getLocation().add(0, hitEntity.getHeight() * 0.5, 0);
         Block block = event.getHitBlock();
         if (block != null) {
             BlockFace face = event.getHitBlockFace();
@@ -106,25 +177,130 @@ public final class AbilityListener implements Listener {
         return trident.getLocation();
     }
 
-    /** Removes the trident entity and hands the item back so it can never be lost or duplicated. */
-    private void returnTrident(Trident trident, ItemStack stack, UUID ownerId, Location fallback) {
-        if (!trident.isValid()) return; // already picked up / despawned: nothing to return
+    /** Drops an impact point onto the floor beneath it so ripples and whirlpools lie on the ground. */
+    private Location groundPoint(Location from) {
+        World world = from.getWorld();
+        if (world == null) return from;
+        RayTraceResult r = world.rayTraceBlocks(from.clone().add(0, 0.3, 0), new Vector(0, -1, 0), 8.0,
+                FluidCollisionMode.NEVER, true);
+        if (r == null) return from.clone();
+        return r.getHitPosition().toLocation(world).add(0, 0.05, 0);
+    }
 
-        Location where = trident.getLocation();
-        trident.remove();
+    /** Every Leviathan throw: a real shockwave that damages, shoves, soaks and slows enemies. */
+    private void tidalImpact(Location at, UUID ownerId, Entity directHit) {
+        Settings s = plugin.settings();
+        World world = at.getWorld();
+        if (world == null) return;
+
+        float diameter = (float) (s.impactRadius * 2.0);
+        plugin.fx().ripple(at.clone().add(0, 0.03, 0), diameter, 10);
+        plugin.fx().burst(at.clone().add(0, 0.8, 0), (float) Math.max(2.0, s.impactRadius), 6);
+
+        world.playSound(at, Sound.ITEM_TRIDENT_HIT_GROUND, SoundCategory.PLAYERS, 1.6f, 0.8f);
+        world.playSound(at, Sound.ENTITY_GENERIC_SPLASH, SoundCategory.PLAYERS, 1.4f, 0.9f);
+        world.spawnParticle(Particle.SPLASH, at.clone().add(0, 0.4, 0), 30, 0.8, 0.3, 0.8, 0.2);
+        world.spawnParticle(Particle.BUBBLE_POP, at.clone().add(0, 0.6, 0), 10, 0.6, 0.4, 0.6, 0.02);
 
         Player owner = ownerId == null ? null : Bukkit.getPlayer(ownerId);
-        if (owner != null && owner.getGameMode() == GameMode.CREATIVE) return; // creative throws don't consume the item
+        double r = s.impactRadius;
+        for (Entity e : new ArrayList<>(world.getNearbyEntities(at, r, r, r,
+                en -> Targets.isEnemy(en, ownerId, s.impactAffectPassive)))) {
+            LivingEntity le = (LivingEntity) e;
+            Location mid = le.getLocation().add(0, le.getHeight() * 0.5, 0);
+            double dist = mid.distance(at);
+            if (dist > r) continue;
+            double falloff = 1.0 - 0.5 * (dist / r);
 
-        if (owner != null && owner.isOnline() && !owner.isDead()) {
-            Map<Integer, ItemStack> leftovers = owner.getInventory().addItem(stack);
-            for (ItemStack extra : leftovers.values()) {
-                owner.getWorld().dropItem(owner.getLocation(), extra);
+            if (s.impactDamage > 0 && !le.equals(directHit)) {
+                le.damage(s.impactDamage * falloff, owner);
             }
-            owner.playSound(owner.getLocation(), Sound.ITEM_TRIDENT_RETURN, SoundCategory.PLAYERS, 1.0f, 1.0f);
-        } else {
-            World world = where.getWorld() != null ? where.getWorld() : fallback.getWorld();
-            if (world != null) world.dropItemNaturally(where.getWorld() != null ? where : fallback, stack);
+            if (!le.isValid() || le.isDead()) continue;
+
+            Vector kb = le.getLocation().toVector().subtract(at.toVector());
+            kb.setY(0);
+            if (kb.lengthSquared() > 1.0E-4) {
+                kb.normalize().multiply(s.impactKnockback * falloff);
+            } else {
+                kb = new Vector(0, 0, 0);
+            }
+            kb.setY(0.35);
+            Vector v = le.getVelocity().add(kb);
+            if (Double.isFinite(v.getX()) && Double.isFinite(v.getY()) && Double.isFinite(v.getZ())) {
+                le.setVelocity(v);
+            }
+            if (s.impactSlowSeconds > 0) {
+                le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS,
+                        (int) (s.impactSlowSeconds * 20.0), 0, false, true, true));
+            }
+            le.setFireTicks(0); // soaked
+        }
+    }
+
+    /** Follows a flying trident with the Leviathan model and a water streak. */
+    private final class FlightTask extends BukkitRunnable {
+        private final Trident trident;
+        private final ItemDisplay body;
+        private final ItemDisplay trail;
+        private final boolean reverse;
+        private Vector dir;
+        private boolean done = false;
+
+        FlightTask(Trident trident, Settings s) {
+            this.trident = trident;
+            this.reverse = s.reverseThrownModel;
+            Vector v = trident.getVelocity();
+            this.dir = v.lengthSquared() > 1.0E-4 ? v.clone().normalize() : new Vector(0, 0, 1);
+            Location loc = trident.getLocation();
+            this.body = plugin.fx().spawn(orient(loc, dir), "thrown", Display.Billboard.FIXED,
+                    BODY_SCALE, BODY_SCALE, BODY_SCALE, new Quaternionf());
+            this.trail = plugin.fx().spawn(orient(loc.clone().subtract(dir.clone().multiply(TRAIL_OFFSET)), dir),
+                    "streak", Display.Billboard.FIXED, TRAIL_SCALE, TRAIL_SCALE, TRAIL_SCALE, new Quaternionf());
+            body.setTeleportDuration(1);
+            trail.setTeleportDuration(1);
+            runTaskTimer(plugin, 1L, 1L);
+        }
+
+        private Location orient(Location base, Vector direction) {
+            Location l = base.clone();
+            l.setDirection(reverse ? direction.clone().multiply(-1) : direction);
+            return l;
+        }
+
+        @Override
+        public void run() {
+            if (done) return;
+            if (!trident.isValid()) {
+                stop();
+                return;
+            }
+            Vector v = trident.getVelocity();
+            if (v.lengthSquared() > 1.0E-4) dir = v.clone().normalize();
+            // Aim one tick ahead so the 1-tick interpolation lands exactly where the trident will be.
+            Location next = trident.getLocation().add(v);
+            body.teleport(orient(next, dir));
+            trail.teleport(orient(next.clone().subtract(dir.clone().multiply(TRAIL_OFFSET)), dir));
+            // Light particles so players without the pack still get a trail.
+            trident.getWorld().spawnParticle(Particle.BUBBLE, trident.getLocation(), 2, 0.1, 0.1, 0.1, 0.0);
+        }
+
+        void finishAt(Location impact) {
+            if (done) return;
+            done = true;
+            cancel();
+            body.teleport(orient(impact, dir));
+            trail.teleport(orient(impact.clone().subtract(dir.clone().multiply(TRAIL_OFFSET)), dir));
+            plugin.fx().removeLater(body, 2L);
+            plugin.fx().removeLater(trail, 3L);
+        }
+
+        void stop() {
+            if (done) return;
+            done = true;
+            flights.remove(trident.getUniqueId());
+            if (!isCancelled()) cancel();
+            plugin.fx().remove(body);
+            plugin.fx().remove(trail);
         }
     }
 
@@ -180,6 +356,8 @@ public final class AbilityListener implements Listener {
 
         Location loc = player.getLocation();
         player.getWorld().playSound(loc, Sound.ITEM_TRIDENT_RIPTIDE_3, SoundCategory.PLAYERS, 2.0f, 1.0f);
+        plugin.fx().burst(loc.clone().add(0, 1.0, 0), 2.6f, 6);
+        plugin.fx().ripple(loc.clone().add(0, 0.05, 0), 5.0f, 8);
 
         int ticks = (int) Math.ceil(s.surgeTrail * 20.0);
         if (ticks > 0) {
@@ -210,6 +388,12 @@ public final class AbilityListener implements Listener {
     }
 
     public void shutdown() {
+        for (FlightTask ft : new ArrayList<>(flights.values())) {
+            Trident t = ft.trident;
+            ft.stop();
+            if (plugin.settings().infiniteThrow && t.isValid()) t.remove();
+        }
+        flights.clear();
         for (TrailTask task : new HashSet<>(trailTasks)) task.stop();
         trailTasks.clear();
         fallImmunity.clear();
@@ -239,6 +423,7 @@ public final class AbilityListener implements Listener {
             world.spawnParticle(Particle.BUBBLE_POP, loc, 5, 0.3, 0.4, 0.3, 0.01);
             world.spawnParticle(Particle.SPLASH, loc, 8, 0.3, 0.3, 0.3, 0.1);
             world.spawnParticle(Particle.DUST, loc, 6, 0.25, 0.35, 0.25, 0.0, TRAIL_DUST);
+            if (remaining % 4 == 0) plugin.fx().burst(loc, 1.6f, 4);
         }
 
         void stop() {

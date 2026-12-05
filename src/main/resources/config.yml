@@ -1,28 +1,50 @@
 # ───────────────────────── LeviathanTrident ─────────────────────────
 # All text uses MiniMessage. Run /leviathan reload after editing.
-# Existing Leviathans keep their old lore/name; use /leviathan give for a fresh one.
+
+# The resource pack (textures, models, effect art) is built into this plugin.
+resource-pack:
+  # BUILTIN = the plugin serves its embedded pack from a tiny web server (open `port` on your host/firewall)
+  # URL     = you host the exported zip yourself and put the link in `url`
+  # NONE    = you install the pack another way (server.properties, another plugin)
+  mode: BUILTIN
+  # Public IP / domain players use to reach your server. Required for BUILTIN.
+  host: ""
+  port: 8165
+  bind: "0.0.0.0"
+  # URL mode only. The zip is exported to plugins/LeviathanTrident/LeviathanTrident-ResourcePack.zip
+  url: ""
+  # Optional (URL mode). SHA-1 of the hosted zip; /leviathan pack shows the hash of the exported file.
+  url-sha1: ""
+  force: false
+  prompt: "<aqua>The Leviathan</aqua> uses custom models and effects."
 
 item:
   name: "<gradient:#00FFFF:#0055FF><bold>Leviathan</bold></gradient>"
-  # 0 = disabled. Requires a resource pack that uses this value.
-  custom-model-data: 0
+  # Item model id from the built-in pack. Players without the pack just see a normal trident.
+  model: "leviathan:leviathan"
   hide-attributes: true
   # TOTAL damage / speed shown in-game (Netherite Sword parity).
   # The plugin subtracts the player's base values (1.0 damage, 4.0 speed) automatically.
   attack-damage: 8.0
   attack-speed: 1.6
-  # Placeholders: {damage} {speed} {whirlpool_cooldown} {whirlpool_duration}
-  #               {whirlpool_radius} {surge_cooldown}
+  # Placeholders: {damage} {speed} {whirlpool_cooldown} {whirlpool_duration} {whirlpool_radius}
+  #               {surge_cooldown} {impact_damage} {impact_radius}
   lore:
     - ""
     - "<gray>A legendary trident torn from the abyss."
+    - "<dark_gray>Never leaves your hand when thrown."
     - ""
     - "<dark_aqua><bold>Stats</bold>"
     - " <gray>Attack Damage: <aqua>{damage}"
     - " <gray>Attack Speed: <aqua>{speed}"
     - ""
-    - "<aqua><bold>Whirlpool</bold> <dark_gray>(Throw)"
-    - " <gray>On impact, summons a vortex that drags"
+    - "<aqua><bold>Tidal Impact</bold> <dark_gray>(Every throw)"
+    - " <gray>A shockwave of water slams outward,"
+    - " <gray>hurting, soaking and shoving enemies."
+    - " <dark_gray>Damage <white>{impact_damage} <dark_gray>• Radius <white>{impact_radius}m"
+    - ""
+    - "<aqua><bold>Whirlpool</bold> <dark_gray>(Throw, on cooldown)"
+    - " <gray>The impact becomes a vortex that drags"
     - " <gray>enemies in, slows and wounds them."
     - " <dark_gray>Radius <white>{whirlpool_radius}m <dark_gray>• Duration <white>{whirlpool_duration}s"
     - " <dark_gray>Cooldown: <white>{whirlpool_cooldown}s"
@@ -32,6 +54,22 @@ item:
     - " <gray>anywhere. Landing is cushioned."
     - " <dark_gray>Cooldown: <white>{surge_cooldown}s"
     - ""
+
+throw:
+  # true = acts like Infinity: the trident is never consumed and never needs picking up.
+  infinite: true
+  # Show the Leviathan model + water streak in flight instead of the vanilla trident (needs infinite: true).
+  custom-visual: true
+  # If the flying model points backwards on your client, flip this to true.
+  reverse-model: false
+  max-flight-seconds: 8.0
+
+impact:
+  radius: 3.0
+  damage: 4.0            # 4.0 = 2 hearts
+  knockback: 0.9
+  slow-seconds: 3.0
+  affect-passive-mobs: false
 
 whirlpool:
   cooldown: 15.0          # seconds
@@ -43,9 +81,6 @@ whirlpool:
   damage: 2.0             # applied once per second (2.0 = 1 heart)
   slowness-amplifier: 1   # 1 = Slowness II
   affect-passive-mobs: false
-  # IMPACT        = trident returns to the thrower the moment it lands (safest)
-  # WHIRLPOOL_END = trident stays planted and returns when the vortex ends
-  return-mode: IMPACT
 
 surge:
   # SNEAK_RIGHT_CLICK | SWAP_HAND (F key) | BOTH

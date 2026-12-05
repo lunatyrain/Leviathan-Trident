@@ -5,6 +5,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.logging.Logger;
 
 /** Cached, validated view of config.yml. Reloaded via {@link #load}. */
@@ -12,15 +13,38 @@ public final class Settings {
 
     public enum Trigger { SNEAK_RIGHT_CLICK, SWAP_HAND, BOTH }
 
-    public enum ReturnMode { IMPACT, WHIRLPOOL_END }
+    public enum PackMode { BUILTIN, URL, NONE }
+
+    // Resource pack
+    public PackMode packMode;
+    public String packHost;
+    public int packPort;
+    public String packBind;
+    public String packUrl;
+    public String packUrlSha1;
+    public boolean packForce;
+    public String packPrompt;
 
     // Item
     public String itemName;
     public List<String> itemLore;
-    public int customModelData;
+    public String itemModel;
     public boolean hideAttributes;
     public double attackDamage;
     public double attackSpeed;
+    /** Changes whenever anything that affects the item's managed fields changes (drives lore refresh). */
+    public String itemRevision;
+
+    // Throw / impact
+    public boolean infiniteThrow;
+    public boolean customThrownVisual;
+    public boolean reverseThrownModel;
+    public double maxFlightSeconds;
+    public double impactRadius;
+    public double impactDamage;
+    public double impactKnockback;
+    public double impactSlowSeconds;
+    public boolean impactAffectPassive;
 
     // Whirlpool
     public double whirlpoolCooldown;
@@ -32,7 +56,6 @@ public final class Settings {
     public double whirlpoolDamage;
     public int whirlpoolSlownessAmplifier;
     public boolean whirlpoolAffectPassive;
-    public ReturnMode returnMode;
 
     // Surge
     public Trigger trigger;
@@ -48,13 +71,32 @@ public final class Settings {
     public String hudCooldown;
 
     public void load(FileConfiguration c, Logger log) {
+        packMode = parseEnum(PackMode.class, c.getString("resource-pack.mode"), PackMode.BUILTIN, log);
+        packHost = c.getString("resource-pack.host", "").trim();
+        packPort = (int) clamp(c.getInt("resource-pack.port", 8165), 1, 65535);
+        packBind = c.getString("resource-pack.bind", "0.0.0.0").trim();
+        packUrl = c.getString("resource-pack.url", "").trim();
+        packUrlSha1 = c.getString("resource-pack.url-sha1", "").trim();
+        packForce = c.getBoolean("resource-pack.force", false);
+        packPrompt = c.getString("resource-pack.prompt", "<aqua>The Leviathan</aqua> uses custom models and effects.");
+
         itemName = c.getString("item.name", "<gradient:#00FFFF:#0055FF><bold>Leviathan</bold></gradient>");
-        List<String> lore = c.getStringList("item.lore");
-        itemLore = new ArrayList<>(lore);
-        customModelData = Math.max(0, c.getInt("item.custom-model-data", 0));
+        itemLore = new ArrayList<>(c.getStringList("item.lore"));
+        itemModel = c.getString("item.model", "leviathan:leviathan").trim();
         hideAttributes = c.getBoolean("item.hide-attributes", true);
         attackDamage = clamp(c.getDouble("item.attack-damage", 8.0), 1.0, 1024.0);
         attackSpeed = clamp(c.getDouble("item.attack-speed", 1.6), 0.1, 1024.0);
+
+        infiniteThrow = c.getBoolean("throw.infinite", true);
+        customThrownVisual = c.getBoolean("throw.custom-visual", true);
+        reverseThrownModel = c.getBoolean("throw.reverse-model", false);
+        maxFlightSeconds = clamp(c.getDouble("throw.max-flight-seconds", 8.0), 1.0, 60.0);
+
+        impactRadius = clamp(c.getDouble("impact.radius", 3.0), 0.5, 16.0);
+        impactDamage = clamp(c.getDouble("impact.damage", 4.0), 0.0, 1000.0);
+        impactKnockback = clamp(c.getDouble("impact.knockback", 0.9), 0.0, 4.0);
+        impactSlowSeconds = clamp(c.getDouble("impact.slow-seconds", 3.0), 0.0, 60.0);
+        impactAffectPassive = c.getBoolean("impact.affect-passive-mobs", false);
 
         whirlpoolCooldown = clamp(c.getDouble("whirlpool.cooldown", 15.0), 0.0, 86400.0);
         whirlpoolDuration = clamp(c.getDouble("whirlpool.duration", 5.0), 0.5, 120.0);
@@ -65,7 +107,6 @@ public final class Settings {
         whirlpoolDamage = clamp(c.getDouble("whirlpool.damage", 2.0), 0.0, 1000.0);
         whirlpoolSlownessAmplifier = (int) clamp(c.getInt("whirlpool.slowness-amplifier", 1), 0, 9);
         whirlpoolAffectPassive = c.getBoolean("whirlpool.affect-passive-mobs", false);
-        returnMode = parseEnum(ReturnMode.class, c.getString("whirlpool.return-mode"), ReturnMode.IMPACT, log);
 
         trigger = parseEnum(Trigger.class, c.getString("surge.trigger"), Trigger.SNEAK_RIGHT_CLICK, log);
         surgeCooldown = clamp(c.getDouble("surge.cooldown", 8.0), 0.0, 86400.0);
@@ -78,6 +119,10 @@ public final class Settings {
                 "<aqua><bold>Whirlpool</bold> <whirlpool> <dark_gray>•</dark_gray> <aqua><bold>Abyssal Surge</bold> <surge>");
         hudReady = c.getString("hud.ready", "<green>READY</green>");
         hudCooldown = c.getString("hud.cooldown", "<red>{time}s</red>");
+
+        itemRevision = Integer.toHexString(Objects.hash(itemName, itemLore, itemModel, hideAttributes,
+                attackDamage, attackSpeed, whirlpoolCooldown, whirlpoolDuration, whirlpoolRadius,
+                surgeCooldown, impactDamage, impactRadius));
     }
 
     public long whirlpoolCooldownMs() {
