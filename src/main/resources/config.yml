@@ -1,26 +1,9 @@
 # ───────────────────────── LeviathanTrident ─────────────────────────
 # All text uses MiniMessage. Run /leviathan reload after editing.
 
-# The resource pack (textures, models, effect art) is built into this plugin.
-resource-pack:
-  # BUILTIN = the plugin serves its embedded pack from a tiny web server (open `port` on your host/firewall)
-  # URL     = you host the exported zip yourself and put the link in `url`
-  # NONE    = you install the pack another way (server.properties, another plugin)
-  mode: BUILTIN
-  # Public IP / domain players use to reach your server. Required for BUILTIN.
-  host: ""
-  port: 8165
-  bind: "0.0.0.0"
-  # URL mode only. The zip is exported to plugins/LeviathanTrident/LeviathanTrident-ResourcePack.zip
-  url: ""
-  # Optional (URL mode). SHA-1 of the hosted zip; /leviathan pack shows the hash of the exported file.
-  url-sha1: ""
-  force: false
-  prompt: "<aqua>The Leviathan</aqua> uses custom models and effects."
-
 item:
   name: "<gradient:#00FFFF:#0055FF><bold>Leviathan</bold></gradient>"
-  # Item model id from the built-in pack. Players without the pack just see a normal trident.
+  # Item model id from your server's resource pack (leviathan:leviathan). Without the pack it is a normal trident.
   model: "leviathan:leviathan"
   hide-attributes: true
   # TOTAL damage / speed shown in-game (Netherite Sword parity).

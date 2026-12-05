@@ -13,18 +13,6 @@ public final class Settings {
 
     public enum Trigger { SNEAK_RIGHT_CLICK, SWAP_HAND, BOTH }
 
-    public enum PackMode { BUILTIN, URL, NONE }
-
-    // Resource pack
-    public PackMode packMode;
-    public String packHost;
-    public int packPort;
-    public String packBind;
-    public String packUrl;
-    public String packUrlSha1;
-    public boolean packForce;
-    public String packPrompt;
-
     // Item
     public String itemName;
     public List<String> itemLore;
@@ -71,15 +59,6 @@ public final class Settings {
     public String hudCooldown;
 
     public void load(FileConfiguration c, Logger log) {
-        packMode = parseEnum(PackMode.class, c.getString("resource-pack.mode"), PackMode.BUILTIN, log);
-        packHost = c.getString("resource-pack.host", "").trim();
-        packPort = (int) clamp(c.getInt("resource-pack.port", 8165), 1, 65535);
-        packBind = c.getString("resource-pack.bind", "0.0.0.0").trim();
-        packUrl = c.getString("resource-pack.url", "").trim();
-        packUrlSha1 = c.getString("resource-pack.url-sha1", "").trim();
-        packForce = c.getBoolean("resource-pack.force", false);
-        packPrompt = c.getString("resource-pack.prompt", "<aqua>The Leviathan</aqua> uses custom models and effects.");
-
         itemName = c.getString("item.name", "<gradient:#00FFFF:#0055FF><bold>Leviathan</bold></gradient>");
         itemLore = new ArrayList<>(c.getStringList("item.lore"));
         itemModel = c.getString("item.model", "leviathan:leviathan").trim();

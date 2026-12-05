@@ -18,8 +18,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Model-based visual effects: ItemDisplay entities that render the models of the built-in resource pack.
- * They are hidden by default and only revealed to players who have the pack, so nobody sees missing textures.
+ * Model-based visual effects: ItemDisplay entities that render the models of the server's resource pack.
+ * The resource pack is installed on the server by the owner; this plugin does not load or send any pack.
  */
 public final class Fx {
 
@@ -46,14 +46,12 @@ public final class Fx {
             e.setViewRange(3.0f);
             e.setShadowRadius(0f);
             e.setPersistent(false);
-            e.setVisibleByDefault(false);
             e.setTeleportDuration(0);
             e.setInterpolationDelay(0);
             e.setInterpolationDuration(0);
             e.setTransformation(new Transformation(new Vector3f(), rotation, new Vector3f(sx, sy, sz), new Quaternionf()));
         });
         live.add(d);
-        plugin.packs().reveal(d);
         return d;
     }
 

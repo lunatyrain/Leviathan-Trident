@@ -10,7 +10,6 @@ public final class LeviathanPlugin extends JavaPlugin {
     private Settings settings;
     private CooldownManager cooldowns;
     private ItemManager items;
-    private PackManager packs;
     private Fx fx;
     private WhirlpoolManager whirlpools;
     private AbilityListener abilityListener;
@@ -24,13 +23,10 @@ public final class LeviathanPlugin extends JavaPlugin {
 
         cooldowns = new CooldownManager();
         items = new ItemManager(this);
-        packs = new PackManager(this);
         fx = new Fx(this);
         whirlpools = new WhirlpoolManager(this);
         abilityListener = new AbilityListener(this);
 
-        packs.enable();
-        getServer().getPluginManager().registerEvents(packs, this);
         getServer().getPluginManager().registerEvents(abilityListener, this);
 
         CommandHandler handler = new CommandHandler(this);
@@ -55,7 +51,6 @@ public final class LeviathanPlugin extends JavaPlugin {
         if (abilityListener != null) abilityListener.shutdown();
         if (whirlpools != null) whirlpools.shutdown();
         if (fx != null) fx.removeAll();
-        if (packs != null) packs.disable();
         if (cooldowns != null) cooldowns.clearAll();
         getServer().getScheduler().cancelTasks(this);
     }
@@ -63,14 +58,12 @@ public final class LeviathanPlugin extends JavaPlugin {
     public void reloadAll() {
         reloadConfig();
         settings.load(getConfig(), getLogger());
-        packs.restart();
         for (Player p : Bukkit.getOnlinePlayers()) items.refreshInventory(p);
     }
 
     public Settings settings() { return settings; }
     public CooldownManager cooldowns() { return cooldowns; }
     public ItemManager items() { return items; }
-    public PackManager packs() { return packs; }
     public Fx fx() { return fx; }
     public WhirlpoolManager whirlpools() { return whirlpools; }
 }

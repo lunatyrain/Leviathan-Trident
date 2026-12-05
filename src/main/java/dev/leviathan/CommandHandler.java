@@ -48,31 +48,13 @@ public final class CommandHandler implements CommandExecutor, TabCompleter {
                 sender.sendMessage(mm.deserialize("<aqua>Gave the Leviathan to <white><name></white>.",
                         Placeholder.unparsed("name", target.getName())));
             }
-            case "pack" -> {
-                if (args.length >= 2 && args[1].equalsIgnoreCase("send")) {
-                    Player target = resolveTarget(sender, args, 2, label);
-                    if (target == null) return true;
-                    plugin.packs().send(target);
-                    sender.sendMessage(mm.deserialize("<aqua>Sent the resource pack to <white><name></white>.",
-                            Placeholder.unparsed("name", target.getName())));
-                } else {
-                    String url = plugin.packs().url();
-                    sender.sendMessage(mm.deserialize("<aqua>Pack URL: <white><url>",
-                            Placeholder.unparsed("url", url == null ? "(not being served)" : url)));
-                    sender.sendMessage(mm.deserialize("<aqua>SHA-1: <white><sha>",
-                            Placeholder.unparsed("sha", plugin.packs().sha1())));
-                    sender.sendMessage(mm.deserialize("<aqua>Exported zip: <white><file>",
-                            Placeholder.unparsed("file", plugin.packs().exportedFile().toString())));
-                    sender.sendMessage(mm.deserialize("<gray>/" + label + " pack send [player] re-sends the pack."));
-                }
-            }
             default -> usage(sender, label);
         }
         return true;
     }
 
     private void usage(CommandSender sender, String label) {
-        sender.sendMessage(mm.deserialize("<aqua>Usage: <white>/" + label + " <give [player]|reload|pack [send [player]]>"));
+        sender.sendMessage(mm.deserialize("<aqua>Usage: <white>/" + label + " <give [player]|reload>"));
     }
 
     private Player resolveTarget(CommandSender sender, String[] args, int index, String label) {
@@ -102,15 +84,11 @@ public final class CommandHandler implements CommandExecutor, TabCompleter {
         List<String> out = new ArrayList<>();
         if (!sender.hasPermission(ADMIN)) return out;
         if (args.length == 1) {
-            for (String s : List.of("give", "reload", "pack")) {
+            for (String s : List.of("give", "reload")) {
                 if (s.startsWith(args[0].toLowerCase(Locale.ROOT))) out.add(s);
             }
         } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
             addPlayers(out, args[1]);
-        } else if (args.length == 2 && args[0].equalsIgnoreCase("pack")) {
-            if ("send".startsWith(args[1].toLowerCase(Locale.ROOT))) out.add("send");
-        } else if (args.length == 3 && args[0].equalsIgnoreCase("pack") && args[1].equalsIgnoreCase("send")) {
-            addPlayers(out, args[2]);
         }
         return out;
     }

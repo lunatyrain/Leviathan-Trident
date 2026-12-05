@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-Generates the built-in Leviathan resource pack (textures, models, item definitions)
-into src/main/resources/pack and rewrites src/main/resources/pack-index.txt.
+Generates the standalone Leviathan resource pack (textures, models, item definitions)
+into resourcepack/. The plugin jar does not contain or load this pack - install it on the server yourself.
 
     python tools/gen_pack.py          (needs Pillow)
 
-The plugin zips these files at runtime and serves / sends them to players.
 """
 import json, math, os, random
 from collections import Counter
 from PIL import Image
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources")
-PACK = os.path.join(ROOT, "pack")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+PACK = os.path.join(ROOT, "resourcepack")
 NS = "leviathan"
 TEX = os.path.join(PACK, "assets", NS, "textures", "item")
 MODELS = os.path.join(PACK, "assets", NS, "models", "item")
@@ -432,14 +431,11 @@ write(os.path.join(PACK, "pack.mcmeta"), {
     }
 })
 
-# index consumed by PackManager (relative to the pack/ folder, sorted -> deterministic zip)
 files = []
 for base, _, names in os.walk(PACK):
     for n in names:
         files.append(os.path.relpath(os.path.join(base, n), PACK).replace(os.sep, "/"))
 files.sort()
-with open(os.path.join(ROOT, "pack-index.txt"), "w", newline="\n") as f:
-    f.write("\n".join(files) + "\n")
 
 # preview sheet (not shipped)
 prev = Image.new("RGBA", (16 * 8 + 32 * 8 + 64 * 4 + 40, 16 * 8 + 20), (40, 60, 70, 255))

@@ -1,0 +1,12 @@
+{
+  "pack": {
+    "description": "Leviathan - built-in models",
+    "pack_format": 46,
+    "supported_formats": [
+      46,
+      300
+    ],
+    "min_format": 46,
+    "max_format": 300
+  }
+}

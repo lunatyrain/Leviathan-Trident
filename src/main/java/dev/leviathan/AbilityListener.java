@@ -96,7 +96,7 @@ public final class AbilityListener implements Listener {
         // Infinity behaviour: nothing to pick up, and the item goes straight back into the throwing hand.
         trident.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
         boolean visual = s.customThrownVisual;
-        if (visual) trident.setVisibleByDefault(false); // pack users see the model; others get revealed below
+        if (visual) trident.setVisibleByDefault(false); // the server resource pack shows the custom model instead
 
         EquipmentSlot hand = player.getHandRaised() == EquipmentSlot.OFF_HAND ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
         boolean creative = player.getGameMode() == GameMode.CREATIVE;
@@ -111,9 +111,6 @@ public final class AbilityListener implements Listener {
             }
             if (!trident.isValid()) return;
             if (visual) {
-                for (Player p : trident.getWorld().getPlayers()) {
-                    if (!plugin.packs().hasPack(p)) p.showEntity(plugin, trident);
-                }
                 if (trident.getPersistentDataContainer().has(thrownKey, PersistentDataType.BYTE)) {
                     flights.put(trident.getUniqueId(), new FlightTask(trident, s));
                 }
@@ -280,7 +277,7 @@ public final class AbilityListener implements Listener {
             Location next = trident.getLocation().add(v);
             body.teleport(orient(next, dir));
             trail.teleport(orient(next.clone().subtract(dir.clone().multiply(TRAIL_OFFSET)), dir));
-            // Light particles so players without the pack still get a trail.
+            // Small bubble trail.
             trident.getWorld().spawnParticle(Particle.BUBBLE, trident.getLocation(), 2, 0.1, 0.1, 0.1, 0.0);
         }
 
